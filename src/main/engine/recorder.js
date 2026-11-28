@@ -1,4 +1,5 @@
 import { spawn } from 'child_process'
+import { randomBytes } from 'crypto'
 import path from 'path'
 import fs from 'fs'
 import { app, screen } from 'electron'
@@ -11,7 +12,31 @@ function obsRoot() {
 }
 
 const OBS_PORT      = 4455
-const OBS_PASSWORD  = 'cueflow-obs-2026'
+
+function obsPassword() {
+  const saved = store.read('obs', {})
+  if (saved.password) return saved.password
+  const password = randomBytes(18).toString('hex')
+  store.write('obs', { ...saved, password })
+  return password
+}
+
+function writeObsWebsocketConfig(root, password) {
+  const file = path.join(root, 'config', 'obs-studio', 'plugin_config', 'obs-websocket', 'config.json')
+  let current = {}
+  try { current = JSON.parse(fs.readFileSync(file, 'utf8')) } catch {}
+  const next = {
+    ...current,
+    server_enabled:  true,
+    server_port:     OBS_PORT,
+    auth_required:   true,
+    server_password: password,
+    alerts_enabled:  current.alerts_enabled ?? false,
+    first_load:      current.first_load ?? false
+  }
+  fs.mkdirSync(path.dirname(file), { recursive: true })
+  fs.writeFileSync(file, JSON.stringify(next, null, 4), 'utf8')
+}
 
 const SRC_DISPLAY   = 'CF Display'
 const SRC_SYS_AUDIO = 'CF System Audio'
@@ -439,6 +464,12 @@ class Recorder {
       // clear crash sentinel so OBS doesn't show the safe mode dialog on launch
       this._clearCrashSentinel(root)
 
+      try {
+        writeObsWebsocketConfig(root, obsPassword())
+      } catch (e) {
+        console.warn('[recorder] Could not write OBS WebSocket config:', e.message)
+      }
+
       console.log('[recorder] Launching OBS portable…')
       this._proc = spawn(exe, [
         '--portable',
@@ -464,7 +495,7 @@ class Recorder {
     for (let i = 0; i < 15 && !connected; i++) {
       await sleep(2000)
       try {
-        await obs.connect(`ws://127.0.0.1:${OBS_PORT}`, OBS_PASSWORD)
+        await obs.connect(`ws://127.0.0.1:${OBS_PORT}`, obsPassword())
         connected = true
       } catch { /* OBS still initialising — retry */ }
     }
