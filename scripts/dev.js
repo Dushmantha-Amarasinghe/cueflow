@@ -1,6 +1,6 @@
 // Clears ELECTRON_RUN_AS_NODE before starting electron-vite dev.
-// Needed when developing inside VS Code / Claude Code (Electron-based editors)
-// which inherit ELECTRON_RUN_AS_NODE=1 into all child processes.
+// Needed when developing inside VS Code or other Electron-based editors,
+// which can pass ELECTRON_RUN_AS_NODE=1 on to all child processes.
 
 const { spawnSync } = require('child_process')
 const path = require('path')
